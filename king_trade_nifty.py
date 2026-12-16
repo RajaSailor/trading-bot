@@ -13,7 +13,6 @@ from decimal import Decimal
 
 # Change these values for the trading day. None means the optional limit is off.
 # Never paste an access token into this file; use a secure runtime secret store.
-CONFIRM_TRADE_DATE = None  # Example: "2026-12-17"; confirmation is required.
 CALL_LOTS = 1
 PUT_LOTS = 1
 CALL_STRIKE = "ITM+1"
@@ -1540,11 +1539,9 @@ class HistoryWorker:
 
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
-    settings = build_settings()
-    mode = MODE
     now = datetime.now(IST)
-    if settings.confirmed_for != now.date():
-        raise ExecutionError("confirm today's IST date in daily_settings.py")
+    settings = build_settings(now.date())
+    mode = MODE
     client_id = os.getenv('DHAN_CLIENT_ID') or CLIENT_ID
     if not client_id or client_id.startswith('{{'):
         raise ExecutionError('set the Dhan client ID in Cloud secrets/runtime injection')
@@ -1596,7 +1593,7 @@ def main():
                 execution.reconcile(all_ids, books)
                 held = [p for p in execution.positions() if p['owned']]
                 if now.date() != settings.confirmed_for and (not held) and (not execution.pending()):
-                    LOG.info('Daily confirmation expired; stopping')
+                    LOG.info('Trading session date changed; stopping')
                     break
                 if now.time() >= datetime.strptime('15:00', '%H:%M').time() and (not held) and (not execution.pending()):
                     LOG.info('15:00 cutoff; confirmed flat, stopping')
@@ -1642,10 +1639,8 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_UN)
         lock.close()
 
-def build_settings() -> DailySettings:
-    if CONFIRM_TRADE_DATE is None:
-        raise ValueError('Confirm the trading date before starting')
-    return DailySettings(confirmed_for=date.fromisoformat(CONFIRM_TRADE_DATE), call_lots=CALL_LOTS, put_lots=PUT_LOTS, call_strike=CALL_STRIKE, put_strike=PUT_STRIKE, expiry=EXPIRY, timeframe_minutes=TIMEFRAME_MINUTES, weekdays=tuple((('MON', 'TUE', 'WED', 'THU', 'FRI').index(day) for day in TRADE_WEEKDAYS)), profit_limit=_optional_decimal(PROFIT_LIMIT_INR), loss_limit=_optional_decimal(LOSS_LIMIT_INR), max_trades=MAX_TRADES, trailing_percent=_optional_decimal(TRAILING_STOP_PERCENT), stop_percent=_optional_decimal(STOP_LOSS_PERCENT), target_percent=_optional_decimal(TARGET_PERCENT))
+def build_settings(today: date) -> DailySettings:
+    return DailySettings(confirmed_for=today, call_lots=CALL_LOTS, put_lots=PUT_LOTS, call_strike=CALL_STRIKE, put_strike=PUT_STRIKE, expiry=EXPIRY, timeframe_minutes=TIMEFRAME_MINUTES, weekdays=tuple((('MON', 'TUE', 'WED', 'THU', 'FRI').index(day) for day in TRADE_WEEKDAYS)), profit_limit=_optional_decimal(PROFIT_LIMIT_INR), loss_limit=_optional_decimal(LOSS_LIMIT_INR), max_trades=MAX_TRADES, trailing_percent=_optional_decimal(TRAILING_STOP_PERCENT), stop_percent=_optional_decimal(STOP_LOSS_PERCENT), target_percent=_optional_decimal(TARGET_PERCENT))
 
 def _optional_decimal(value):
     return None if value is None else Decimal(str(value))
