@@ -122,7 +122,8 @@ class DhanData:
         try:
             raw = self.request('POST', '/charts/historical' if daily else '/charts/intraday', payload)
         except DataError as exc:
-            raise DataError(f'{exc}; history {payload['fromDate']} to {payload['toDate']}') from None
+            from_date, to_date = (payload['fromDate'], payload['toDate'])
+            raise DataError(f'{exc}; history {from_date} to {to_date}') from None
         if isinstance(raw, dict) and isinstance(raw.get('data'), dict):
             raw = raw['data']
         keys = ('timestamp', 'open', 'high', 'low', 'close')
