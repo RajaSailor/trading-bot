@@ -336,7 +336,7 @@ def aggregate(minutes: list[Candle], interval: int, now: datetime) -> list[Compl
         result.append(CompletedBar(Candle(start, bars[0].open, max((b.high for b in bars)), min((b.low for b in bars)), bars[-1].close, first_regular_bar=start.time() == OPEN, regular_session=True), end))
     return result
 
-"""In-memory IOC execution. PAPER never writes to Dhan."""
+"""In-memory execution. PAPER never writes to Dhan."""
 import copy
 import logging
 import uuid
@@ -429,7 +429,7 @@ class Execution:
                     raise OrderNotSent('entry expired before transport')
         guard()
         now = self.data.clock()
-        order = {'id': ORDER_PREFIX + uuid.uuid4().hex[:22], 'position': position['id'], 'side': side, 'quantity': quantity, 'filled': 0, 'value': '0', 'status': 'UNKNOWN', 'created_at': now.isoformat(), 'limit': str(price)}
+        order = {'id': ORDER_PREFIX + uuid.uuid4().hex[:22], 'position': position['id'], 'side': side, 'quantity': quantity, 'filled': 0, 'value': '0', 'status': 'UNKNOWN', 'created_at': now.isoformat(), 'reference_price': str(price)}
         self._save('positions', position)
         self._save('orders', order)
         if self.mode == 'PAPER':
@@ -437,7 +437,7 @@ class Execution:
             self._apply(order, record)
             return
         try:
-            ack = self.data.request('POST', '/orders', {'dhanClientId': self.data.client_id, 'correlationId': order['id'], 'transactionType': side, 'exchangeSegment': 'NSE_FNO', 'productType': 'INTRADAY', 'orderType': 'LIMIT', 'validity': 'IOC', 'securityId': position['contract']['security_id'], 'quantity': quantity, 'price': float(price), 'triggerPrice': 0, 'disclosedQuantity': 0, 'afterMarketOrder': False}, before_send=guard)
+            ack = self.data.request('POST', '/orders', {'dhanClientId': self.data.client_id, 'correlationId': order['id'], 'transactionType': side, 'exchangeSegment': 'NSE_FNO', 'productType': 'INTRADAY', 'orderType': 'MARKET', 'validity': 'IOC', 'securityId': position['contract']['security_id'], 'quantity': quantity, 'price': 0, 'triggerPrice': 0, 'disclosedQuantity': 0, 'afterMarketOrder': False}, before_send=guard)
         except OrderNotSent:
             order['status'] = 'REJECTED'
             self._save('orders', order)
@@ -691,9 +691,9 @@ class AccountControls:
     def check(self, positions):
         kill = self.data.request('GET', '/killswitch')
         pnl = self.data.request('GET', '/pnlExit')
-        if not isinstance(kill, dict) or kill.get('killSwitchStatus') not in {'ACTIVATE', 'DEACTIVATE'}:
+        if not isinstance(kill, dict) or kill.get('killSwitchStatus') not in {'ACTIVATE', 'ACTIVE', 'DEACTIVATE', 'INACTIVE'}:
             raise DataError('unrecognized Dhan kill-switch response')
-        if kill['killSwitchStatus'] == 'ACTIVATE':
+        if kill['killSwitchStatus'] in {'ACTIVATE', 'ACTIVE'}:
             raise SafetyHalt('Dhan kill switch active; no automatic override')
         if not isinstance(pnl, dict) or pnl.get('pnlExitStatus') not in {'ACTIVE', 'INACTIVE', 'DISABLED'}:
             raise DataError('unrecognized Dhan account P&L response')

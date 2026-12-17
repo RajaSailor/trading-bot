@@ -10,6 +10,8 @@ ACCESS_TOKEN = "{{ACCESS_TOKEN}}"
 
 # Change these values for the trading day. None means the optional limit is off.
 # Never paste an access token into this file; use a secure runtime secret store.
+# Before stopping, manually close strategy positions and settle pending orders.
+# Before every restart, manually check account P&L controls and strategy orders.
 CALL_LOTS = 1
 PUT_LOTS = 1
 CALL_STRIKE = "ITM+1"
