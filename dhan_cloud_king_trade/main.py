@@ -49,7 +49,7 @@ def validate_coverage(minutes, now):
             raise DataError(f'incomplete NIFTY minute coverage on {day.isoformat()}')
 
 def evaluate(minutes, daily, now, interval, not_before):
-    minutes = sorted(minutes, key=lambda bar: bar.timestamp)
+    minutes = sorted((bar for bar in minutes if bar.timestamp.astimezone(IST).weekday() < 5), key=lambda bar: bar.timestamp)
     validate_coverage(minutes, now)
     chart = aggregate(minutes, interval, now)
     if not any((item.candle.timestamp.date() == now.date() for item in chart)):
@@ -191,6 +191,7 @@ def main():
         history.thread.start()
         completed_closes = {}
         LOG.warning('%s mode. Stops are cloud-monitored, not broker-resident. No TradingView connection.', mode)
+        LOG.info('Signal replay excludes weekend intraday sessions; weekday minute coverage remains mandatory')
         while True:
             now = data.clock()
             try:
