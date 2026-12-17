@@ -590,8 +590,10 @@ class Execution:
         if not isinstance(margin, dict):
             raise ExecutionError('invalid Dhan margin response')
         required = max(price * quantity, number(margin.get('totalMargin'), 'required margin', zero=True)) + number(margin.get('brokerage'), 'brokerage', zero=True)
-        if funds < required or number(margin.get('availableBalance'), 'margin available', zero=True) < required or number(margin.get('insufficientBalance'), 'insufficient balance', zero=True) > 0:
-            LOG.warning('Skipping entry: insufficient funds/margin')
+        margin_available = number(margin.get('availableBalance'), 'margin available', zero=True)
+        shortfall = number(margin.get('insufficientBalance'), 'insufficient balance', zero=True)
+        if funds < required or margin_available < required or shortfall > 0:
+            LOG.warning('Skipping entry: insufficient funds/margin; side=%s strike=%s expiry=%s lots=%s lot_size=%s quantity=%s ask=%s premium_cost=%s fundlimit_available=%s margin_available=%s total_margin=%s brokerage=%s required=%s broker_shortfall=%s fundlimit_failed=%s margin_balance_failed=%s shortfall_failed=%s', signal.option_to_buy, contract.strike, contract.expiry, lots, contract.lot_size, quantity, price, price * quantity, funds, margin_available, margin['totalMargin'], margin['brokerage'], required, shortfall, funds < required, margin_available < required, shortfall > 0)
             return
         manual_snapshot = {}
         if self.mode == 'LIVE':
