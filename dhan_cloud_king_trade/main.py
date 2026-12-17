@@ -15,10 +15,14 @@ LOG = logging.getLogger(__name__)
 
 def load_history(data, now, days, *, daily=False):
     start = datetime.combine((now - timedelta(days=days)).date(), OPEN, IST)
+    history_end = now
+    if daily:
+        start = start.replace(hour=0, minute=0)
+        history_end = now.replace(hour=0, minute=0, second=0, microsecond=0)
     result = {}
     cursor = start
-    while cursor < now:
-        end = min(cursor + timedelta(days=365 if daily else 30), now)
+    while cursor < history_end:
+        end = min(cursor + timedelta(days=365 if daily else 30), history_end)
         bars = data.history('13', 'IDX_I', 'INDEX', cursor, end, daily=daily)
         for bar in bars:
             if bar.timestamp in result and result[bar.timestamp] != bar:
