@@ -700,9 +700,17 @@ class AccountControls:
             raise DataError('unrecognized Dhan kill-switch response')
         if kill['killSwitchStatus'] in {'ACTIVATE', 'ACTIVE'}:
             raise SafetyHalt('Dhan kill switch active; no automatic override')
-        if not isinstance(pnl, dict) or pnl.get('pnlExitStatus') not in {'ACTIVE', 'INACTIVE', 'DISABLED'}:
+        if not isinstance(pnl, dict):
             raise DataError('unrecognized Dhan account P&L response')
-        if pnl['pnlExitStatus'] != 'ACTIVE':
+        pnl_status = pnl.get('pnlExitStatus')
+        if pnl_status is None:
+            if self.active_seen:
+                raise SafetyHalt('Dhan P&L exit status disappeared; verify account and restart manually')
+            LOG.warning('Dhan reports no P&L exit status; applying local limits and trade cap only')
+            return
+        if pnl_status not in {'ACTIVE', 'INACTIVE', 'DISABLED'}:
+            raise DataError('unrecognized Dhan account P&L response')
+        if pnl_status != 'ACTIVE':
             if self.active_seen:
                 raise SafetyHalt('Dhan P&L exit became inactive; verify account and restart manually')
             return
