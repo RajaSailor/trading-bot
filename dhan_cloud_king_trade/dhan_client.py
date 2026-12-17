@@ -107,7 +107,7 @@ class DhanData:
         if daily:
             payload.update(expiryCode=0, fromDate=start.date().isoformat(), toDate=end.date().isoformat())
         else:
-            payload.update(interval='1', fromDate=start.astimezone(IST).strftime('%Y-%m-%d %H:%M:%S'), toDate=end.astimezone(IST).strftime('%Y-%m-%d %H:%M:%S'))
+            payload.update(interval='1', fromDate=(start.astimezone(IST) - timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M:%S'), toDate=end.astimezone(IST).strftime('%Y-%m-%d %H:%M:%S'))
         raw = self.request('POST', '/charts/historical' if daily else '/charts/intraday', payload)
         if isinstance(raw, dict) and isinstance(raw.get('data'), dict):
             raw = raw['data']
@@ -692,6 +692,7 @@ class AccountControls:
     def __init__(self, data):
         self.data = data
         self.active_seen = False
+        self.missing_pnl_reported = False
 
     def check(self, positions):
         kill = self.data.request('GET', '/killswitch')
@@ -706,10 +707,13 @@ class AccountControls:
         if pnl_status is None:
             if self.active_seen:
                 raise SafetyHalt('Dhan P&L exit status disappeared; verify account and restart manually')
-            LOG.warning('Dhan reports no P&L exit status; applying local limits and trade cap only')
+            if not self.missing_pnl_reported:
+                LOG.warning('Dhan reports no P&L exit status; applying local limits and trade cap only')
+                self.missing_pnl_reported = True
             return
         if pnl_status not in {'ACTIVE', 'INACTIVE', 'DISABLED'}:
             raise DataError('unrecognized Dhan account P&L response')
+        self.missing_pnl_reported = False
         if pnl_status != 'ACTIVE':
             if self.active_seen:
                 raise SafetyHalt('Dhan P&L exit became inactive; verify account and restart manually')
