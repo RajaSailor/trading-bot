@@ -10,6 +10,7 @@ from dhan_client import Execution, ExecutionError
 from strategy import CompletedBar, HigherTimeframePivots
 from strategy import KingTrade
 from dhan_client import AccountControls, SafetyHalt, admit_restart, occupied_contracts, read_books
+from strategy import SQUARE_OFF
 LOG = logging.getLogger(__name__)
 
 def load_history(data, now, days, *, daily=False):
@@ -100,7 +101,7 @@ class HistoryWorker:
         while not self.stop.is_set():
             try:
                 snapshot = self.data.clock()
-                if snapshot.time() >= datetime.strptime('15:00', '%H:%M').time():
+                if snapshot.time() >= SQUARE_OFF:
                     return
                 if not daily:
                     daily = load_history(self.data, snapshot, config.DAILY_HISTORY_DAYS, daily=True)
@@ -142,7 +143,16 @@ def check_startup_controls(controls, positions):
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     now = datetime.now(IST)
+    if now.weekday() >= 5 or not OPEN <= now.time() < CLOSE:
+        LOG.info('Market closed: regular NSE session is weekdays 09:15-15:30 IST; no orders sent')
+        return
     settings = config.build_settings(now.date())
+    if now.time() >= SQUARE_OFF:
+        LOG.info('Strategy session closed: no entries at/after 15:10 IST; review any prior broker exposure manually')
+        return
+    if now.weekday() not in settings.weekdays:
+        LOG.info('Strategy disabled today by TRADE_WEEKDAYS; no orders sent')
+        return
     mode = config.MODE
     client_id = config.CLIENT_ID
     if not client_id or client_id.startswith('{{'):
@@ -154,11 +164,8 @@ def main():
         raise ExecutionError('confirm Dhan order authorization before selecting LIVE')
     if mode == 'LIVE' and config.SINGLE_WORKER_CONFIRMED is not True:
         raise ExecutionError('confirm only one Cloud worker will run')
-    if now.weekday() not in settings.weekdays:
-        LOG.info('No entries: weekday not selected')
-        return
     if now.date() in data.holidays(now.year):
-        LOG.info('No entries: NSE F&O trading holiday')
+        LOG.info('Market closed: NSE F&O trading holiday; no orders sent')
         return
     execution = None
     history = None
@@ -191,8 +198,8 @@ def main():
                 if now.date() != settings.confirmed_for and (not held) and (not execution.pending()):
                     LOG.info('Trading session date changed; stopping')
                     break
-                if now.time() >= datetime.strptime('15:00', '%H:%M').time() and (not held) and (not execution.pending()):
-                    LOG.info('15:00 cutoff; confirmed flat, stopping')
+                if now.time() >= SQUARE_OFF and (not held) and (not execution.pending()):
+                    LOG.info('15:10 cutoff; confirmed flat, stopping')
                     break
                 if now.time() < OPEN and (not held) and (not execution.pending()):
                     time.sleep(5)

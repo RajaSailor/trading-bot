@@ -1,4 +1,9 @@
-"""Daily inputs for the isolated Dhan-native automation."""
+"""Inputs for the isolated Dhan-native automation.
+
+Start at/after 09:15 IST; entries end and square-off starts at 15:10 IST.
+Leave the worker running until exits are confirmed; Cloud Stop cannot close
+positions after it terminates Python. Restart only after manual reconciliation.
+"""
 
 from datetime import date
 from decimal import Decimal
@@ -25,9 +30,10 @@ MAX_TRADES = 5  # Daily entry cap; signals still depend on TIMEFRAME_MINUTES.
 TRAILING_STOP_PERCENT = None
 STOP_LOSS_PERCENT = None
 TARGET_PERCENT = None
-MODE = "LIVE"  # LIVE sends real-money orders; PAPER simulates them.
-ORDER_ACCESS_CONFIRMED = False  # Confirm Cloud order/static-IP authorization externally.
-SINGLE_WORKER_CONFIRMED = False  # No cross-container lock; run exactly one worker.
+LIVE_TRADE = True  # False simulates orders; True submits real-money orders.
+MODE = "LIVE" if LIVE_TRADE else "PAPER"
+ORDER_ACCESS_CONFIRMED = True  # Still requires actual broker/static-IP authorization.
+SINGLE_WORKER_CONFIRMED = True  # Operator setting, not a lock: run exactly one worker.
 RESTART_KEY = ""  # After prior LIVE orders today: latest strategy orderId.
 RESTART_STRATEGY_PNL_INR = None  # Required after manual reconciliation, signed INR.
 RESTART_TRADES_TODAY = None  # Required after reconciliation; do not reset daily count.

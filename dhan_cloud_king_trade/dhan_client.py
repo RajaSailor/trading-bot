@@ -90,7 +90,18 @@ class DhanData:
             if not 200 <= response.status_code < 300:
                 if method == 'GET' and response.status_code in {502, 503, 504}:
                     raise TransientReadError(f'Dhan HTTP {response.status_code} on read')
-                raise DataError(f'Dhan HTTP {response.status_code}; check account permissions/rate limits')
+                code = 'unavailable'
+                try:
+                    detail = response.json()
+                except ValueError:
+                    detail = None
+                if isinstance(detail, dict):
+                    candidate = detail.get('errorCode')
+                    if isinstance(candidate, (str, int)) and (not isinstance(candidate, bool)):
+                        candidate = str(candidate)
+                        if 0 < len(candidate) <= 30 and all((c in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_' for c in candidate)):
+                            code = candidate
+                raise DataError(f'Dhan HTTP {response.status_code}: {method} {path}; errorCode={code}')
             body = response.json()
         except requests.RequestException:
             raise DataError('Dhan transport unavailable') from None
@@ -108,7 +119,10 @@ class DhanData:
             payload.update(expiryCode=0, fromDate=start.date().isoformat(), toDate=end.date().isoformat())
         else:
             payload.update(interval='1', fromDate=(start.astimezone(IST) - timedelta(minutes=1)).strftime('%Y-%m-%d %H:%M:%S'), toDate=end.astimezone(IST).strftime('%Y-%m-%d %H:%M:%S'))
-        raw = self.request('POST', '/charts/historical' if daily else '/charts/intraday', payload)
+        try:
+            raw = self.request('POST', '/charts/historical' if daily else '/charts/intraday', payload)
+        except DataError as exc:
+            raise DataError(f'{exc}; history {payload['fromDate']} to {payload['toDate']}') from None
         if isinstance(raw, dict) and isinstance(raw.get('data'), dict):
             raw = raw['data']
         keys = ('timestamp', 'open', 'high', 'low', 'close')
@@ -348,7 +362,7 @@ import uuid
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 from decimal import Decimal, ROUND_CEILING, ROUND_FLOOR
-from strategy import DailySettings, Position, entry_block_reason, exit_reason
+from strategy import ENTRY_OPEN, SQUARE_OFF, DailySettings, Position, entry_block_reason, exit_reason
 LOG = logging.getLogger(__name__)
 TERMINAL = {'TRADED', 'REJECTED', 'CANCELLED', 'EXPIRED'}
 PENDING = {'TRANSIT', 'PENDING', 'PART_TRADED'}
@@ -430,7 +444,7 @@ class Execution:
                 raise OrderNotSent('order quote is stale; obtain fresh evidence')
             if side == 'BUY':
                 confirmed = datetime.fromisoformat(position['confirmed_at'])
-                if now.date() != self.settings.confirmed_for or not (9, 15) <= (now.hour, now.minute) < (15, 0) or (not 0 <= (now - confirmed).total_seconds() <= 75):
+                if now.date() != self.settings.confirmed_for or not ENTRY_OPEN <= now.time() < SQUARE_OFF or (not 0 <= (now - confirmed).total_seconds() <= 75):
                     raise OrderNotSent('entry expired before transport')
         guard()
         now = self.data.clock()
@@ -589,7 +603,7 @@ class Execution:
                 return
             manual_snapshot = {str(row['orderId']): row.get('filledQty', 0) for row in books[0] if row.get('exchangeSegment') == 'NSE_FNO' and str(row.get('securityId')) == contract.security_id}
         now = self.data.clock()
-        if now.date() != day or not (9, 15) <= (now.hour, now.minute) < (15, 0):
+        if now.date() != day or not ENTRY_OPEN <= now.time() < SQUARE_OFF:
             LOG.warning('Skipping entry: preflight ended outside the confirmed entry window')
             return
         if not 0 <= (now - quote.timestamp).total_seconds() <= 10:

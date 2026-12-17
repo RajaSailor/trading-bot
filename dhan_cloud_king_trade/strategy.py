@@ -6,7 +6,7 @@ from typing import Optional
 from zoneinfo import ZoneInfo
 IST = ZoneInfo('Asia/Kolkata')
 ENTRY_OPEN = wall_time(9, 15)
-SQUARE_OFF = wall_time(15, 0)
+SQUARE_OFF = wall_time(15, 10)
 SIDES = {'CALL', 'PUT'}
 STRIKES = {'ATM', 'ITM+1', 'ITM+2', 'OTM+1', 'OTM+2'}
 
