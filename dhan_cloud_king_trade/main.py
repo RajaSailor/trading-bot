@@ -5,7 +5,7 @@ import threading
 import time
 from datetime import datetime, timedelta
 from decimal import Decimal
-from dhan_client import CLOSE, IST, OPEN, DataError, DhanData, aggregate, select_contract
+from dhan_client import CLOSE, IST, OPEN, DataError, DhanData, TransientReadError, aggregate, select_contract
 from dhan_client import Execution, ExecutionError
 from strategy import CompletedBar, HigherTimeframePivots
 from strategy import KingTrade
@@ -128,6 +128,17 @@ class HistoryWorker:
                 LOG.error('Signal history unavailable: %s', str(exc))
             self.stop.wait(30)
 
+def check_startup_controls(controls, positions):
+    for attempt in range(3):
+        try:
+            controls.check(positions)
+            return
+        except TransientReadError as exc:
+            if attempt == 2:
+                raise
+            LOG.warning('%s; retrying startup control check (%s/3)', exc, attempt + 2)
+            time.sleep(2 * (attempt + 1))
+
 def main():
     logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
     now = datetime.now(IST)
@@ -157,7 +168,7 @@ def main():
         controls = AccountControls(data)
         baseline_pnl, baseline_count = (Decimal(0), 0)
         if mode == 'LIVE':
-            controls.check(books[1])
+            check_startup_controls(controls, books[1])
             baseline_pnl, baseline_count = admit_restart(*books, key=config.RESTART_KEY, pnl=config.RESTART_STRATEGY_PNL_INR, count=config.RESTART_TRADES_TODAY)
         execution = Execution(data, settings, mode=mode, order_access_confirmed=config.ORDER_ACCESS_CONFIRMED, baseline_pnl=baseline_pnl, baseline_count=baseline_count, prior_correlations=[row.get('correlationId') for row in books[0]], account_controls=controls if mode == 'LIVE' else None)
         contracts = data.contracts(now.date())

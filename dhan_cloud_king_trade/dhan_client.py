@@ -26,6 +26,9 @@ _RETRY_UNTIL = 0.0
 class DataError(RuntimeError):
     """Unusable or unavailable Dhan evidence; never a no-signal result."""
 
+class TransientReadError(DataError):
+    """A read-only Dhan request returned a temporary gateway error."""
+
 class OrderNotSent(DataError):
     """Order preflight failed before invoking the transport."""
 
@@ -85,6 +88,8 @@ class DhanData:
                 with _PACE_LOCK:
                     _RETRY_UNTIL = max(_RETRY_UNTIL, time.monotonic() + delay)
             if not 200 <= response.status_code < 300:
+                if method == 'GET' and response.status_code in {502, 503, 504}:
+                    raise TransientReadError(f'Dhan HTTP {response.status_code} on read')
                 raise DataError(f'Dhan HTTP {response.status_code}; check account permissions/rate limits')
             body = response.json()
         except requests.RequestException:
