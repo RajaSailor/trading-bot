@@ -642,7 +642,7 @@ class HigherTimeframePivots:
         first = self.htf1.advance(timestamp)
         second = self.htf2.advance(timestamp)
         daily = self.daily.advance(timestamp)
-        if self.previous is not None and (len(first) > 1 or len(second) > 1 or len(daily) > 1):
+        if self.previous is not None and (len(first) > 1 or len(second) > 1 or (len(daily) > 1 and timestamp.date() == self.previous.date())):
             self.failed = True
             raise ValueError('missing chart bars or inconsistent higher-timeframe history')
         self.previous = timestamp
